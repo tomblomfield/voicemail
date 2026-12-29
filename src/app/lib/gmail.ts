@@ -218,8 +218,15 @@ function splitAddressHeader(value: string): string[] {
   let current = "";
   let inQuotes = false;
   let angleDepth = 0;
+  let escaped = false;
 
   for (const char of value) {
+    if (escaped || (inQuotes && char === "\\")) {
+      escaped = !escaped;
+      current += char;
+      continue;
+    }
+
     if (char === '"') {
       inQuotes = !inQuotes;
       current += char;
@@ -248,12 +255,17 @@ function splitAddressHeader(value: string): string[] {
   return entries;
 }
 
+function unquoteDisplayName(name: string): string {
+  const quoted = name.match(/^"(.*)"$/);
+  return quoted ? quoted[1].replace(/\\(.)/g, "$1") : name.replace(/^"|"$/g, "");
+}
+
 function parseMailbox(value: string): MailboxAddress {
   const trimmed = value.trim();
   const bracketMatch = trimmed.match(/^(.*?)(?:<([^>]+)>)$/);
   if (bracketMatch) {
     return {
-      name: bracketMatch[1].trim().replace(/^"|"$/g, ""),
+      name: unquoteDisplayName(bracketMatch[1].trim()),
       email: bracketMatch[2].trim().toLowerCase(),
     };
   }
@@ -273,7 +285,11 @@ export function parseAddressList(value: string): MailboxAddress[] {
 
 function formatMailbox(address: MailboxAddress): string {
   if (address.name && address.email) {
-    return `${address.name} <${address.email}>`;
+    // Names with special characters must be quoted, or "Doe, Jane" reads as two recipients.
+    const name = /[()<>[\]:;@\\,."]/.test(address.name)
+      ? `"${address.name.replace(/(["\\])/g, "\\$1")}"`
+      : address.name;
+    return `${name} <${address.email}>`;
   }
   return address.email || address.name;
 }
