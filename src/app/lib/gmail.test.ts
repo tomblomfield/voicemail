@@ -649,4 +649,35 @@ describe("reply and forward formatting", () => {
     expect(raw).toContain("Bcc: Bob Example <bob@example.com>");
     expect(raw).not.toContain("Bcc: me@example.com");
   });
+
+  it("keeps quoted display names valid when replying to everyone", async () => {
+    const payload = gmailPayload([
+      {
+        mimeType: "text/plain",
+        body: { data: Buffer.from("Original body").toString("base64url") },
+      },
+    ]);
+    payload.headers.find((h) => h.name === "Cc")!.value =
+      '"Doe, Jane" <jane@example.com>, "Sam \\"SJ\\" Jones" <sam@example.com>, Bob Example <bob@example.com>';
+    gmailMock.users.messages.get.mockResolvedValueOnce({
+      data: { threadId: "thread-1", snippet: "Original snippet", payload },
+    });
+    gmailMock.users.messages.send.mockResolvedValueOnce({
+      data: { id: "sent-1", threadId: "thread-1", labelIds: [] },
+    });
+
+    await sendReply({}, "msg-1", "thread-1", "Thanks", "me@example.com", {
+      mode: "replyAll",
+    });
+
+    const cc = decodeSentRaw().match(/^Cc: (.*)$/m)?.[1].trim() || "";
+    expect(cc).toBe(
+      '"Doe, Jane" <jane@example.com>, "Sam \\"SJ\\" Jones" <sam@example.com>, Bob Example <bob@example.com>'
+    );
+    expect(parseAddressList(cc).map((address) => address.email)).toEqual([
+      "jane@example.com",
+      "sam@example.com",
+      "bob@example.com",
+    ]);
+  });
 });
